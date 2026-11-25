@@ -26,8 +26,8 @@
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*",
     "@earendil-works/pi-tui": "*",
-    "@juicesharp/rpiv-i18n": "^2.15.0",
-    "@juicesharp/rpiv-voice": "2.15.0"
+    "@juicesharp/rpiv-i18n": ">=2.15.0",
+    "@juicesharp/rpiv-voice": ">=2.15.0"
   },
   "peerDependenciesMeta": {
     "@juicesharp/rpiv-i18n": {
@@ -45,6 +45,10 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "jiti": "^2.7.0"
+    "jiti": "^2.7.0",
+    "semver": "^7.8.5"
+  },
+  "devDependencies": {
+    "@types/semver": "^7.7.1"
   }
 }

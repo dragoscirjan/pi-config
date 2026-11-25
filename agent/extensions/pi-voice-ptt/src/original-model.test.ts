@@ -8,17 +8,35 @@ const dirs: string[] = [];
 afterEach(async () => {
   await Promise.all(dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
 });
-async function fixture() {
+async function fixture(version: unknown = '2.15.0') {
   const agent = await mkdtemp(join(tmpdir(), 'voice-native-'));
   dirs.push(agent);
   const root = join(agent, 'npm/node_modules/@juicesharp/rpiv-voice');
   await mkdir(root, { recursive: true });
-  await writeFile(join(root, 'package.json'), JSON.stringify({ version: '2.15.0' }));
+  await writeFile(join(root, 'package.json'), JSON.stringify({ version }));
   const model = { isModelDownloaded: vi.fn(() => true), assertModelIntact: vi.fn(), ensureModelDownloaded: vi.fn() };
   const load = vi.fn(async (_url: string) => model);
   return { agent, model, load };
 }
 describe('read-only original base model validation', () => {
+  it.each(['2.15.0', '2.15.1', '2.16.0', '2.100.0', '3.0.0', '99.0.0', '2.15.0+build.1'])(
+    'accepts stable upstream version %s at or above the minimum',
+    async (version) => {
+      const f = await fixture(version);
+      await verifyOriginalModel(f.agent, new AbortController().signal, f.load);
+      expect(f.model.assertModelIntact).toHaveBeenCalledTimes(1);
+    },
+  );
+  it.each(['2.14.99', '1.99.0', '2.15.0-rc.1', '2.16.0-beta.1', 'not-a-version', '', null, 216])(
+    'rejects unsupported upstream version %s before loading private modules',
+    async (version) => {
+      const f = await fixture(version);
+      await expect(verifyOriginalModel(f.agent, new AbortController().signal, f.load)).rejects.toThrow(
+        'requires rpiv-voice >=2.15.0',
+      );
+      expect(f.load).not.toHaveBeenCalled();
+    },
+  );
   it('uses upstream installation/integrity checks without its installer or microphone', async () => {
     const f = await fixture();
     await verifyOriginalModel(f.agent, new AbortController().signal, f.load);

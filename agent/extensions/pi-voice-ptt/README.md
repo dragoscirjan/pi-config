@@ -7,10 +7,12 @@ Adds hold-Space dictation, model selection and verified CPU/GPU routing while re
 After the first npm release:
 
 ```sh
-pi install npm:@juicesharp/rpiv-i18n@2.15.0
-pi install npm:@juicesharp/rpiv-voice@2.15.0
+pi install "npm:@juicesharp/rpiv-i18n@>=2.15.0"
+pi install "npm:@juicesharp/rpiv-voice@>=2.15.0"
 pi install npm:@dragoscirjan/pi-voice-ptt
 ```
+
+`/voice-activate` checks for both required upstream packages before preparing voice. If either cannot be found, it shows a warning with the missing package names, exact `pi install` commands, and enable/reload instructions, then stops activation. Dependencies are not checked or installed automatically at startup.
 
 Use either the npm companion or this repository-local companion, not both. `pi config` can disable the local companion before enabling its npm copy. Keep the original voice/i18n packages enabled; npm peers alone do not enable their Pi resources.
 
@@ -130,7 +132,7 @@ One local whisper-server worker is kept warm while armed; it is not another capt
 
 Audio stays in memory and is sent only to a nonce-prefixed `127.0.0.1` endpoint. Native HTTP uses an owned proxy-free agent, never an environment/global fetch proxy or redirect. No extra audio recordings or transcript logs are written; native inference logs are drained without retaining transcript output.
 
-The upstream API is private, so **rpiv-voice 2.15.0** is checked explicitly. Review/retest the adapter before upgrading that package. rpiv-i18n's live SDK state and runtime locale overrides are preserved across lazy loading.
+Both upstream packages require **stable versions >=2.15.0**; newer releases are not rejected just for having a different version number. Prerelease, invalid and older rpiv-voice versions are rejected before loading private/native modules. The upstream API is private, so structural compatibility checks still fail closed if a newer release changes a required contract; a version in range is not a guarantee of compatibility. rpiv-i18n's live SDK state and runtime locale overrides are preserved across lazy loading.
 
 ## Transcript safeguards and limits
 

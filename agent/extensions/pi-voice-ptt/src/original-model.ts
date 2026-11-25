@@ -2,8 +2,9 @@ import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { satisfies } from 'semver';
 
-export const SUPPORTED_VOICE_VERSION = '2.15.0';
+export const SUPPORTED_VOICE_RANGE = '>=2.15.0';
 interface OriginalModel {
   isModelDownloaded(): boolean;
   assertModelIntact(): void;
@@ -18,10 +19,10 @@ export async function voiceManifest(agentDir: string): Promise<string> {
   } catch {
     throw new Error('Install @juicesharp/rpiv-voice with Pi before enabling push-to-talk.');
   }
-  const pkg = JSON.parse(await readFile(manifest, 'utf8')) as { version: string };
-  if (pkg.version !== SUPPORTED_VOICE_VERSION)
+  const pkg = JSON.parse(await readFile(manifest, 'utf8')) as { version?: unknown };
+  if (typeof pkg.version !== 'string' || !satisfies(pkg.version, SUPPORTED_VOICE_RANGE))
     throw new Error(
-      `Push-to-talk supports rpiv-voice ${SUPPORTED_VOICE_VERSION}; found ${pkg.version}. Check adapter compatibility before upgrading.`,
+      `Push-to-talk requires rpiv-voice ${SUPPORTED_VOICE_RANGE} (stable releases); found ${String(pkg.version)}. Install a supported version and run /reload.`,
     );
   return manifest;
 }

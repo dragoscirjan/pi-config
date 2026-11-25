@@ -11,7 +11,7 @@ import { withProvider } from './provider-context.js';
 import { scopedVoiceCommand } from './scoped-command.js';
 
 export { originalVoiceCommand } from './original-command.js';
-export { SUPPORTED_VOICE_VERSION } from './original-model.js';
+export { SUPPORTED_VOICE_RANGE } from './original-model.js';
 interface I18nSDK {
   getActiveLocale(): string | undefined;
   applyLocale(locale: string | undefined): void;

@@ -35,11 +35,11 @@ describe('private API compatibility guard', () => {
     await expect(loadVoiceBackend(await agentDir(), context, host)).rejects.toThrow('Install @juicesharp/rpiv-voice');
   });
 
-  it('refuses an untested version before importing any private/native modules', async () => {
+  it('refuses a version below the minimum before importing any private/native modules', async () => {
     const root = await agentDir();
     const pkg = join(root, 'npm/node_modules/@juicesharp/rpiv-voice');
     await mkdir(pkg, { recursive: true });
-    await writeFile(join(pkg, 'package.json'), JSON.stringify({ name: '@juicesharp/rpiv-voice', version: '99.0.0' }));
-    await expect(loadVoiceBackend(root, context, host)).rejects.toThrow('found 99.0.0');
+    await writeFile(join(pkg, 'package.json'), JSON.stringify({ name: '@juicesharp/rpiv-voice', version: '2.14.0' }));
+    await expect(loadVoiceBackend(root, context, host)).rejects.toThrow('found 2.14.0');
   });
 });
