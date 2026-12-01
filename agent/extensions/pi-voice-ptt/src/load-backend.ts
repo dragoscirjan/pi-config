@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import type { ExtensionCommandContext } from '@earendil-works/pi-coding-agent';
+import type { ExtensionContext } from '@earendil-works/pi-coding-agent';
 import { createBackend, type OriginalVoiceCommand, type VoiceHost } from './backend.js';
 import type { VoiceBackend } from './controller.js';
 import type { InferenceService } from './inference.js';
@@ -19,7 +19,7 @@ interface I18nSDK {
 
 export async function loadVoiceBackend(
   agentDir: string,
-  context: ExtensionCommandContext,
+  context: ExtensionContext,
   getHost: () => VoiceHost | undefined,
   inference?: InferenceService,
   loadScoped: typeof scopedVoiceCommand = scopedVoiceCommand,

@@ -1,6 +1,6 @@
 {
   "name": "@dragoscirjan/pi-voice-ptt",
-  "version": "1.0.0",
+  "version": "1.0.5",
   "type": "module",
   "description": "Additive hold-to-talk companion for rpiv-voice; preserves /voice.",
   "license": "MIT",
@@ -8,7 +8,13 @@
   "engines": {
     "node": ">=22.19.0"
   },
-  "keywords": ["pi-package", "pi-extension", "voice", "whisper", "push-to-talk"],
+  "keywords": [
+    "pi-package",
+    "pi-extension",
+    "voice",
+    "whisper",
+    "push-to-talk"
+  ],
   "repository": {
     "type": "git",
     "url": "git+https://github.com/dragoscirjan/pi-config.git",
@@ -22,7 +28,14 @@
     "access": "public",
     "registry": "https://registry.npmjs.org/"
   },
-  "files": ["index.ts", "src/**/*.ts", "!src/**/*.test.ts", "README.md", "CHANGELOG.md", "LICENSE"],
+  "files": [
+    "index.ts",
+    "src/**/*.ts",
+    "!src/**/*.test.ts",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*",
     "@earendil-works/pi-tui": "*",
@@ -38,7 +51,9 @@
     }
   },
   "pi": {
-    "extensions": ["./index.ts"]
+    "extensions": [
+      "./index.ts"
+    ]
   },
   "scripts": {
     "test": "vitest run",

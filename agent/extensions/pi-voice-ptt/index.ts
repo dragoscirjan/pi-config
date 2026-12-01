@@ -1,10 +1,7 @@
-import {
-  getAgentDir,
-  type ExtensionAPI,
-  type ExtensionCommandContext,
-  type ExtensionContext,
-} from '@earendil-works/pi-coding-agent';
+import { join } from 'node:path';
+import { getAgentDir, type ExtensionAPI, type ExtensionContext } from '@earendil-works/pi-coding-agent';
 import { isKittyProtocolActive } from '@earendil-works/pi-tui';
+import { SharedActivation } from './src/activation.js';
 import type { VoiceHost } from './src/backend.js';
 import { VoiceController, type VoicePhase } from './src/controller.js';
 import { voiceDependencyWarning } from './src/dependencies.js';
@@ -31,7 +28,31 @@ export default function (pi: ExtensionAPI): void {
   let preparing = false;
   let unsubscribe: (() => void) | undefined;
   let generation = 0;
-  let setup = { cancel() {}, dispose() {} };
+  let disposed = false;
+  let sharedEnabled = false;
+  let deferredEnable = false;
+  let context: ExtensionContext | undefined;
+  let setup = { cancel() {}, dispose() {}, busy: () => false };
+  const shared = new SharedActivation(
+    join(inference.paths.state, 'activation.json'),
+    async (enabled) => {
+      const changed = sharedEnabled !== enabled;
+      sharedEnabled = enabled;
+      if (!context || disposed) return;
+      if (enabled) {
+        if (!context.hasUI || ('mode' in context && context.mode !== 'tui')) return;
+        if (setup.busy()) {
+          deferredEnable = true;
+          return;
+        }
+        await activate(context, true);
+      } else {
+        deferredEnable = false;
+        if (changed || controller || preparing || setup.busy()) await deactivate(context);
+      }
+    },
+    (error) => context?.ui.notify(`Push-to-talk shared activation: ${String(error)}`, 'error'),
+  );
 
   const deactivate = async (ctx: ExtensionContext, cancelSetup = true): Promise<void> => {
     generation++;
@@ -48,27 +69,29 @@ export default function (pi: ExtensionAPI): void {
     await inference.close();
   };
 
-  const activate = async (ctx: ExtensionCommandContext): Promise<void> => {
+  const activate = async (ctx: ExtensionContext, automatic = false): Promise<boolean> => {
+    if (disposed) return false;
     if (!ctx.hasUI || ('mode' in ctx && ctx.mode !== 'tui')) {
       ctx.ui.notify('Push-to-talk requires the interactive terminal UI.', 'error');
-      return;
+      return false;
     }
+    if (controller) return true;
     const dependencyWarning = voiceDependencyWarning(getAgentDir());
     if (dependencyWarning) {
       ctx.ui.notify(dependencyWarning, 'warning');
-      return;
+      return false;
     }
     if (!isKittyProtocolActive()) {
       ctx.ui.notify('Push-to-talk needs key-release reporting, such as Ghostty or Kitty.', 'error');
-      return;
+      return false;
     }
-    if (controller || preparing) {
-      ctx.ui.notify('Push-to-talk is already active or preparing.', 'info');
-      return;
+    if (preparing) {
+      if (!automatic) ctx.ui.notify('Push-to-talk is already preparing.', 'info');
+      return false;
     }
     if (ctx.ui.getEditorComponent()) {
       ctx.ui.notify('Push-to-talk cannot be combined with another custom editor. Disable that editor first.', 'error');
-      return;
+      return false;
     }
     preparing = true;
     const activation = ++generation;
@@ -79,7 +102,7 @@ export default function (pi: ExtensionAPI): void {
       const backend = await loadVoiceBackend(getAgentDir(), ctx, () => voiceHost, inference);
       if (activation !== generation) {
         backend.close();
-        return;
+        return false;
       }
       if (ctx.ui.getEditorComponent()) {
         backend.close();
@@ -119,31 +142,58 @@ export default function (pi: ExtensionAPI): void {
         return editor;
       };
       ctx.ui.setEditorComponent(ownedEditorFactory);
-      ctx.ui.notify(
-        'Push-to-talk enabled. Hold Space (~1 second), wait for Listening, speak, then release. /voice-model and /voice-device configure this computer.',
-        'info',
-      );
+      if (automatic) ctx.ui.notify('Push-to-talk enabled by the shared setting. Hold Space to talk.', 'info');
+      return true;
     } catch (error) {
-      if (activation !== generation) return;
+      if (activation !== generation) return false;
       await deactivate(ctx);
       ctx.ui.notify(
         `Could not enable push-to-talk: ${error instanceof Error ? error.message : String(error)}`,
         'error',
       );
+      return false;
     } finally {
       if (activation === generation) preparing = false;
     }
   };
 
   pi.registerCommand('voice-activate', {
-    description: 'Enable hold-Space dictation without changing /voice',
-    handler: async (_args, ctx) => activate(ctx),
+    description: 'Enable hold-Space dictation across Pi instances on this computer',
+    handler: async (_args, ctx) => {
+      context = ctx;
+      if (!(await activate(ctx))) return;
+      try {
+        await shared.set(true);
+        if (controller)
+          ctx.ui.notify(
+            'Push-to-talk enabled across compatible Pi instances on this computer. Hold Space (~1 second), wait for Listening, speak, then release.',
+            'info',
+          );
+      } catch (error) {
+        ctx.ui.notify(
+          `Push-to-talk is armed locally, but shared activation could not be saved: ${String(error)}`,
+          'error',
+        );
+      }
+    },
   });
   pi.registerCommand('voice-deactivate', {
-    description: 'Disable hold-Space dictation and stop its microphone/model worker',
+    description: 'Disable hold-Space dictation and stop voice workers across Pi instances',
     handler: async (_args, ctx) => {
-      await deactivate(ctx);
-      ctx.ui.notify('Push-to-talk disabled. The original /voice command is unchanged.', 'info');
+      context = ctx;
+      sharedEnabled = false;
+      const stopping = deactivate(ctx);
+      try {
+        await shared.set(false);
+        ctx.ui.notify('Push-to-talk disabled across Pi instances. The original /voice command is unchanged.', 'info');
+      } catch (error) {
+        ctx.ui.notify(
+          `Push-to-talk stopped locally, but shared deactivation could not be saved: ${String(error)}`,
+          'error',
+        );
+      } finally {
+        await stopping;
+      }
     },
   });
   setup = registerSettingsCommands(pi, {
@@ -153,9 +203,23 @@ export default function (pi: ExtensionAPI): void {
       await deactivate(ctx, false);
       return wasActive;
     },
-    start: activate,
+    start: async (ctx) => {
+      deferredEnable = false;
+      if (sharedEnabled) await activate(ctx);
+    },
+    settled: async (ctx, cancelled) => {
+      const rearm = deferredEnable;
+      deferredEnable = false;
+      if (rearm && !cancelled && sharedEnabled) await activate(ctx, true);
+    },
+  });
+  pi.on('session_start', async (_event, ctx) => {
+    context = ctx;
+    if (ctx.hasUI && (!('mode' in ctx) || ctx.mode === 'tui')) await shared.start();
   });
   pi.on('session_shutdown', async (_event, ctx) => {
+    disposed = true;
+    shared.dispose();
     setup.dispose();
     await deactivate(ctx);
   });

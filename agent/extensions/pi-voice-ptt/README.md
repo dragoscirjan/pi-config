@@ -12,7 +12,7 @@ pi install "npm:@juicesharp/rpiv-voice@>=2.15.0"
 pi install npm:@dragoscirjan/pi-voice-ptt
 ```
 
-`/voice-activate` checks for both required upstream packages before preparing voice. If either cannot be found, it shows a warning with the missing package names, exact `pi install` commands, and enable/reload instructions, then stops activation. Dependencies are not checked or installed automatically at startup.
+`/voice-activate` checks for both required upstream packages before preparing voice. If either cannot be found, it shows a warning with the missing package names, exact `pi install` commands, and enable/reload instructions, then stops activation. Startup only checks dependencies when restoring an enabled shared activation setting. Dependencies are never installed automatically.
 
 Use either the npm companion or this repository-local companion, not both. `pi config` can disable the local companion before enabling its npm copy. Keep the original voice/i18n packages enabled; npm peers alone do not enable their Pi resources.
 
@@ -20,19 +20,21 @@ Requires **Pi 1.5.0+, Node 22.19+**, the interactive terminal UI and a terminal 
 
 ## Commands
 
-| Command                                        | Behavior                                                              |
-| ---------------------------------------------- | --------------------------------------------------------------------- |
-| `/voice-activate`                              | Arm hold-to-talk; no microphone or model worker starts just by arming |
-| `/voice-deactivate`                            | Cancel capture and stop the owned model worker, freeing its RAM/VRAM  |
-| `/voice-model`                                 | Pick `tiny`, `base`, `small` or `medium` on this computer             |
-| `/voice-model small`                           | Choose a model directly; confirm a download if necessary              |
-| `/voice-device`                                | Pick `auto`, `cpu` or `gpu` on this computer                          |
-| `/voice-device gpu`                            | Require initialized hardware GPU support; never silently use CPU      |
-| `/voice-model status` / `/voice-device status` | Show saved choices, actual backend state and local storage paths      |
+| Command                                        | Behavior                                                         |
+| ---------------------------------------------- | ---------------------------------------------------------------- |
+| `/voice-activate`                              | Arm hold-to-talk across compatible Pi instances on this computer |
+| `/voice-deactivate`                            | Disarm all instances and stop their owned voice workers          |
+| `/voice-model`                                 | Pick `tiny`, `base`, `small` or `medium` on this computer        |
+| `/voice-model small`                           | Choose a model directly; confirm a download if necessary         |
+| `/voice-device`                                | Pick `auto`, `cpu` or `gpu` on this computer                     |
+| `/voice-device gpu`                            | Require initialized hardware GPU support; never silently use CPU |
+| `/voice-model status` / `/voice-device status` | Show saved choices, actual backend state and local storage paths |
 
-After `/reload`, run `/voice-activate`, hold **Space for about one second**, wait for **Listening**, speak, then release. The accepted final transcript is inserted at the cursor, **not submitted**. Short Space taps still insert spaces. Escape cancels; submission, exit, suspension, session shutdown and loss of focus inside Pi cancel pending dictation.
+After upgrading, run `/reload` once in each existing instance to load the shared-activation support. Then run `/voice-activate` in any instance: other running instances follow automatically, and newly opened/reloaded instances restore the saved setting. Hold **Space for about one second**, wait for **Listening**, speak, then release. The accepted final transcript is inserted at the cursor, **not submitted**. Short Space taps still insert spaces. Escape cancels; submission, exit, suspension, session shutdown and loss of focus inside Pi cancel pending dictation.
 
-Selection commands temporarily disarm capture. They confirm downloads and probe the selected backend **without opening a microphone**, then save only on success. Native base/CPU fallback is checked using upstream model-installation and integrity checks, without downloading or opening a microphone; missing models require an explicit `/voice` setup first. If voice was armed, it is rearmed afterward. Cancelling setup leaves it disarmed and preserves the saved choice.
+Activation is shared **per OS user and local state directory**, not across computers or different XDG state directories. Changes are normally detected within about half a second, plus backend preparation time. Only compatible interactive terminals arm; unsupported terminals, missing dependencies and conflicting custom editors remain unchanged and report an error. Arming alone never opens a microphone or starts a model worker; only the focused input can begin capture. Closing/reloading one instance cleans up only its own resources and does not disable the others. `/voice-deactivate` disables the saved setting for all instances.
+
+Selection commands temporarily disarm capture only in the instance running setup; they do not change shared activation. A shared deactivation also cancels local setup, and shared activation during setup waits until it finishes. They confirm downloads and probe the selected backend **without opening a microphone**, then save only on success. Native base/CPU fallback is checked using upstream model-installation and integrity checks, without downloading or opening a microphone; missing models require an explicit `/voice` setup first. If voice was armed, it is rearmed afterward. Cancelling setup leaves it disarmed and preserves the saved choice.
 
 The footer shows the real initialized device (for example `small · GPU Vulkan0`), not merely the requested mode. `not started` means no worker has been initialized yet. `auto` in the language badge means the original i18n/voice flow has no explicit speech-language hint; use the existing `/languages` command to choose English when speaking English.
 
@@ -51,7 +53,7 @@ There is no longer a separate voice preview panel above the input.
 
 ## Safe defaults and fallback
 
-A fresh computer defaults to **base + auto**. No large model choice is copied from another machine, and no download is started while Space is held.
+A fresh computer starts **disarmed**, with **base + auto**. No large model choice is copied from another machine, and no download is started while Space is held.
 
 - If whisper-server or a verified GGML base model is absent, base/auto or base/cpu can use the **existing original base/CPU recognizer**. Prepare that upstream model with `/voice` once first; the companion will not trigger its automatic installer during a hold.
 - With GGML prepared, `auto` tries an initialized hardware GPU, then visibly falls back to CPU. A GPU inference failure retries the same audio on CPU rather than silently dropping it.
@@ -82,6 +84,8 @@ Nothing below is stored in shared `agent/settings.json` or committed to this rep
 | Linux   | `$XDG_STATE_HOME/pi-voice-ptt/preferences.json`, default `~/.local/state/...` | `$XDG_CACHE_HOME/pi-voice-ptt/models`, default `~/.cache/...` |
 | macOS   | `~/Library/Application Support/pi-voice-ptt/preferences.json`                 | `~/Library/Caches/pi-voice-ptt/models`                        |
 | Windows | `%LOCALAPPDATA%\pi-voice-ptt\preferences.json`                                | `%LOCALAPPDATA%\pi-voice-ptt\cache\models`                    |
+
+The shared arming preference is stored in `activation.json` next to `preferences.json`, using private atomic writes. A missing file means disarmed; invalid or unreadable activation state disarms locally and reports an error. Model/device preferences remain in their separate file, so toggling activation cannot overwrite them.
 
 Relative/empty XDG overrides are ignored. The optional local `serverPath` preference or `PI_VOICE_WHISPER_SERVER` environment variable selects an executable; the environment override takes priority. Otherwise `whisper-server` (`whisper-server.exe` on Windows) is discovered on PATH. Paths are passed directly to the process, never through a shell. Common API/token, Pi, npm, SSH and proxy credential variables are stripped from the backend's environment; OS/GPU driver variables are preserved.
 

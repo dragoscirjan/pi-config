@@ -1,4 +1,4 @@
-import type { ExtensionCommandContext, ExtensionContext } from '@earendil-works/pi-coding-agent';
+import type { ExtensionContext } from '@earendil-works/pi-coding-agent';
 import type { Component } from '@earendil-works/pi-tui';
 import type { Recording, VoiceBackend } from './controller.js';
 import { transcriptProblem } from './quality.js';
@@ -11,7 +11,7 @@ export interface VoiceHost {
 }
 export type OriginalVoiceCommand = (
   args: string,
-  ctx: ExtensionCommandContext,
+  ctx: ExtensionContext,
   signal?: AbortSignal,
   onFatal?: (error: Error) => void,
   preview?: VoicePreview,
@@ -19,7 +19,7 @@ export type OriginalVoiceCommand = (
 
 export interface OriginalVoiceAdapter {
   command: OriginalVoiceCommand;
-  context: ExtensionCommandContext;
+  context: ExtensionContext;
   getHost(): VoiceHost | undefined;
   getLocale(): string | undefined;
   describe?(): string;

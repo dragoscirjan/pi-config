@@ -17,10 +17,14 @@ interface Controls {
   inference: InferenceService;
   stop(ctx: ExtensionCommandContext): Promise<boolean>;
   start(ctx: ExtensionCommandContext): Promise<void>;
+  settled?(ctx: ExtensionCommandContext, cancelled: boolean): Promise<void>;
 }
 const terminal = (ctx: ExtensionCommandContext) => ctx.hasUI && (!('mode' in ctx) || ctx.mode === 'tui');
 
-export function registerSettingsCommands(pi: ExtensionAPI, controls: Controls): { cancel(): void; dispose(): void } {
+export function registerSettingsCommands(
+  pi: ExtensionAPI,
+  controls: Controls,
+): { cancel(): void; dispose(): void; busy(): boolean } {
   let operation: AbortController | undefined;
   let revision = 0;
   let disposed = false;
@@ -141,6 +145,7 @@ export function registerSettingsCommands(pi: ExtensionAPI, controls: Controls): 
         if (wasActive && !abort.signal.aborted && !disposed) await controls.start(ctx);
       } finally {
         if (operation === abort) operation = undefined;
+        await controls.settled?.(ctx, abort.signal.aborted || disposed);
       }
     }
   };
@@ -222,6 +227,7 @@ export function registerSettingsCommands(pi: ExtensionAPI, controls: Controls): 
   });
   return {
     cancel,
+    busy: () => !!operation,
     dispose: () => {
       disposed = true;
       cancel();

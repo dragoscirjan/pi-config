@@ -61,7 +61,8 @@ async function fixture(wasActive = false) {
   const ctx = { hasUI: true, mode: 'tui', ui } as unknown as ExtensionCommandContext;
   const stop = vi.fn(async () => wasActive);
   const start = vi.fn(async () => {});
-  const control = registerSettingsCommands(api as unknown as ExtensionAPI, { inference, stop, start });
+  const settled = vi.fn(async (_ctx: ExtensionCommandContext, _cancelled: boolean) => {});
+  const control = registerSettingsCommands(api as unknown as ExtensionAPI, { inference, stop, start, settled });
   disposals.push(control.dispose);
   return {
     paths,
@@ -70,6 +71,8 @@ async function fixture(wasActive = false) {
     ui,
     stop,
     start,
+    settled,
+    ctx,
     control,
     run: (name: string, arg = '') => commands.get(name)!.handler(arg, ctx),
     cancelNext: () => {
@@ -97,10 +100,13 @@ describe('machine-local model/device commands', () => {
     const choosing = f.run('voice-model', 'small');
     await vi.waitFor(() => expect(f.probe).toHaveBeenCalled());
     expect((await loadProfile(f.paths)).model).toBe('base');
+    expect(f.control.busy()).toBe(true);
     resolve('small · GPU Vulkan0');
     await choosing;
     expect((await loadProfile(f.paths)).model).toBe('small');
     expect(f.start).toHaveBeenCalledTimes(1);
+    expect(f.control.busy()).toBe(false);
+    expect(f.settled).toHaveBeenCalledExactlyOnceWith(f.ctx, false);
   });
   it('does not download anything if confirmation is declined', async () => {
     const f = await fixture();
@@ -143,6 +149,8 @@ describe('machine-local model/device commands', () => {
     expect((await loadProfile(f.paths)).model).toBe('base');
     expect(f.start).not.toHaveBeenCalled();
     expect(f.ui.notify).toHaveBeenCalledWith(expect.stringContaining('cancelled'), 'info');
+    expect(f.control.busy()).toBe(false);
+    expect(f.settled).toHaveBeenCalledExactlyOnceWith(f.ctx, true);
   });
   it('refuses invalid command arguments before changing mode', async () => {
     const f = await fixture();
